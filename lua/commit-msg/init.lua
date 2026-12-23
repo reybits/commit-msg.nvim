@@ -25,7 +25,7 @@ local DEFAULT_SYSTEM_PROMPT = table.concat({
     "  prose: the motivation and how it differs from the previous behavior.",
     "  No list of edited files or lines. Leave the body out when the subject",
     "  says everything.",
-    "- Plain text, not Markdown. Wrap every line at 72 characters.",
+    "- Plain text, not Markdown.",
     "",
     "Do not invent a motivation the provided context does not support.",
     "Output only the commit message.",
@@ -560,7 +560,70 @@ local function show_preview(main_buf, text, on_accept, on_regenerate)
     end)
 end
 
+--- Rewrap the body of a message at `width` columns: models often put a
+--- whole paragraph on one line, whatever the prompt asks. A paragraph or a
+--- list item is joined and wrapped again, with the continuation lines of an
+--- item indented under its text. The subject, code lines and any paragraph
+--- or item that already fits stay as they are, so a footer such as
+--- "Closes #12" is not glued to the line next to it.
+local function wrap_body(text, width)
+    local lines = vim.split(text, "\n", { plain = true })
+    local out = { lines[1] }
+    local item -- paragraph or list item being collected: lines, marker, indent
+
+    local function flush()
+        if not item then
+            return
+        end
+        local fits = true
+        for _, line in ipairs(item.lines) do
+            fits = fits and vim.api.nvim_strwidth(line) <= width
+        end
+        if fits then
+            vim.list_extend(out, item.lines)
+        else
+            local joined = table.concat(item.lines, " "):sub(#item.marker + 1)
+            local words = vim.split(vim.trim(joined), "%s+")
+            local line = item.marker .. words[1]
+            for i = 2, #words do
+                if vim.api.nvim_strwidth(line .. " " .. words[i]) > width then
+                    table.insert(out, line)
+                    line = item.indent .. words[i]
+                else
+                    line = line .. " " .. words[i]
+                end
+            end
+            table.insert(out, line)
+        end
+        item = nil
+    end
+
+    for i = 2, #lines do
+        local line = lines[i]
+        local marker = line:match("^%s*[-*+] ") or line:match("^%s*%d+[.)] ")
+        local in_list = item and item.marker ~= ""
+        if not line:find("%S") then
+            flush()
+            table.insert(out, "")
+        elseif marker then
+            flush()
+            item = { lines = { line }, marker = marker, indent = string.rep(" ", #marker) }
+        elseif not in_list and (line:find("^    ") or line:find("^\t")) then
+            flush()
+            table.insert(out, line)
+        elseif item then
+            table.insert(item.lines, line)
+        else
+            item = { lines = { line }, marker = "", indent = "" }
+        end
+    end
+    flush()
+    return table.concat(out, "\n")
+end
+
 local function present_message(buf, text)
+    local width = vim.bo[buf].textwidth
+    text = wrap_body(text, width > 0 and width or 72)
     if config.preview then
         show_preview(buf, text, function(final)
             insert_message(buf, final)

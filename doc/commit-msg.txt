@@ -6,7 +6,8 @@ INTRODUCTION                                                      *commit-msg*
 commit-msg.nvim generates a Conventional Commits message from the staged
 diff using the Anthropic Messages API. When `git commit` opens a buffer
 with an empty draft, the staged diff is sent to the API and the result
-is inserted at the top of the buffer. The user keeps full control: edit,
+is inserted at the top of the buffer, its body rewrapped at the buffer's
+'textwidth' (72 for gitcommit). The user keeps full control: edit,
 replace, or scrap it before saving.
 
 Requires Neovim 0.10+ and `curl` >= 7.55 in $PATH.

@@ -115,7 +115,7 @@ Verifies Neovim version, `curl`, `git`, the API key env var, and the cache direc
 
 1. On `FileType gitcommit` (or when `:CommitMsgGen` runs), `git diff --staged --submodule=log` is invoked asynchronously in the buffer's repository, then the recent history set by `context` is collected.
 2. The diff, the history and the author's note, if any, are sent to the Anthropic Messages API with a system prompt that constrains the output to a Conventional Commits message.
-3. The response is post-processed (markdown fences stripped, whitespace trimmed) and either inserted at the top of the buffer or shown in a preview window.
+3. The response is post-processed (markdown fences stripped, whitespace trimmed, the body rewrapped at the buffer's `textwidth`, 72 for `gitcommit`) and either inserted at the top of the buffer or shown in a preview window.
 4. An animated braille spinner (`⠋ generating commit message...`) is shown as virtual text on the first line while the API call is in flight and removed afterwards. Since it is rendered through an extmark, it never touches the buffer text and survives whatever the cursor is doing.
 
 ## License

@@ -221,6 +221,14 @@ local function parse_response(stdout)
         local e = decoded.error
         return nil, "API error: " .. tostring(e.message or e.type or "unknown")
     end
+    -- A cut or refused reply can still carry text, such as a bare "feat(";
+    -- inserting it would pass a fragment off as a whole message.
+    if decoded.stop_reason == "max_tokens" then
+        return nil, "reply cut at max_tokens; raise max_tokens"
+    end
+    if decoded.stop_reason == "refusal" then
+        return nil, "the model refused the request"
+    end
     local content = decoded.content
     if type(content) ~= "table" then
         return nil, "unexpected API response shape"

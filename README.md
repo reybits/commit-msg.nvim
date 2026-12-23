@@ -64,6 +64,7 @@ require("commit-msg").setup({
     system_prompt = nil,        -- nil = built-in Conventional Commits prompt.
     prompt_extra = nil,         -- appended to system_prompt with a blank-line separator.
     thinking = nil,             -- { budget_tokens = N } to enable extended thinking.
+    effort = nil,               -- "low" .. "max": how much the model thinks; nil = model default.
 
     should_generate = nil,      -- fun(buf):boolean predicate gating auto-generation.
     notify_usage = false,       -- on success, notify the model id and token usage.
@@ -82,7 +83,8 @@ require("commit-msg").setup({
 
 - `auto = false` keeps the plugin opt-in: nothing happens when a `gitcommit` buffer opens, and `:CommitMsgGen` is the only entry point.
 - `api_key_env` accepts a string or a list of strings; the first env var with a non-empty value is used.
-- `thinking` is forwarded to the API as `{ type = "enabled", budget_tokens = N }`. It produces a more deliberate message at the cost of latency and tokens. Only supported by models with extended thinking (e.g. `claude-haiku-4-5`, `claude-sonnet-4-x`).
+- `thinking` is forwarded to the API as `{ type = "enabled", budget_tokens = N }`. Only models that take a thinking budget accept it, such as `claude-haiku-4-5`. Current models, the default `claude-haiku-5-5` included, think on their own and return an error for it.
+- `effort` is sent as `output_config.effort` and sets how much those current models think: `"low"`, `"medium"`, `"high"`, `"xhigh"` or `"max"`. `claude-haiku-4-5` does not accept it.
 - `prompt_extra` is appended to the built-in `system_prompt`; use it to add project conventions (ticket prefix, scope rule) without rewriting the default prompt.
 - `should_generate` only gates the FileType autocmd. `:CommitMsgGen` always runs because it is an explicit request.
 - `secret_scan` checks the diff for common patterns: AWS keys, `sk-ant-` tokens, Google API keys, GitHub PATs, Slack tokens, and PEM private-key headers. `"abort"` stops the request, `"warn"` notifies and continues.

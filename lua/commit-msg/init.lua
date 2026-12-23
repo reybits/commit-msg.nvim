@@ -40,7 +40,8 @@ local DEFAULT_SYSTEM_PROMPT = table.concat({
 --- @field timeout_ms integer|nil       Hard cap on the curl call (default: 35000).
 --- @field system_prompt string|nil     System prompt override.
 --- @field prompt_extra string|nil      Appended to system_prompt with a blank line separator. Use for project conventions without rewriting the default prompt.
---- @field thinking table|nil           { budget_tokens = N } to enable extended thinking. nil = disabled.
+--- @field thinking table|nil           { budget_tokens = N } to enable extended thinking on models that take a budget, such as Haiku 4.5; current models think on their own and reject it. nil = not sent.
+--- @field effort string|nil            "low", "medium", "high", "xhigh" or "max", sent as output_config.effort: how much the model thinks. nil = the model's default.
 --- @field should_generate fun(buf:integer):boolean|nil  Predicate gating auto-generation; return false to skip.
 --- @field notify_usage boolean|nil     Notify model id and token usage on success (default: false).
 --- @field max_diff_bytes integer|nil   Truncate the diff before sending if it exceeds this many bytes. 0 or nil disables.
@@ -61,6 +62,7 @@ local defaults = {
     system_prompt = DEFAULT_SYSTEM_PROMPT,
     prompt_extra = nil,
     thinking = nil,
+    effort = nil,
     should_generate = nil,
     notify_usage = false,
     max_diff_bytes = 200000,
@@ -633,6 +635,7 @@ local function build_messages(diff, context, note)
         config.model,
         tostring(config.max_tokens),
         vim.json.encode(config.thinking or vim.NIL),
+        tostring(config.effort),
         system,
         user_msg,
     }, "|"))
@@ -649,6 +652,9 @@ local function build_payload(system, user_msg)
     }
     if type(config.thinking) == "table" then
         payload.thinking = vim.tbl_extend("keep", config.thinking, { type = "enabled" })
+    end
+    if config.effort then
+        payload.output_config = { effort = config.effort }
     end
     return payload
 end

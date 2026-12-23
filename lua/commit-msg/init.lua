@@ -243,7 +243,8 @@ local function parse_response(stdout)
         text = table.concat(parts, "\n\n"),
         model = decoded.model,
         usage = decoded.usage,
-    }, nil
+    },
+        nil
 end
 
 --- Find the first line that looks like the start of the git commit template.
@@ -520,13 +521,17 @@ local function preprocess_diff(diff)
             local list = table.concat(hits, ", ")
             if config.secret_scan == "abort" then
                 notify(
-                    "aborting: possible secrets in diff (" .. list .. "); set secret_scan=false to override",
+                    "aborting: possible secrets in diff ("
+                        .. list
+                        .. "); set secret_scan=false to override",
                     vim.log.levels.ERROR
                 )
                 return nil
             end
             notify(
-                "possible secrets in diff (" .. list .. "); sending anyway (set secret_scan=false to silence)",
+                "possible secrets in diff ("
+                    .. list
+                    .. "); sending anyway (set secret_scan=false to silence)",
                 vim.log.levels.WARN
             )
         end
@@ -555,10 +560,7 @@ local function build_messages(diff)
     if config.include_paths then
         local paths = extract_paths(diff)
         if #paths > 0 then
-            user_msg = "Changed files:\n"
-                .. table.concat(paths, "\n")
-                .. "\n\n"
-                .. user_msg
+            user_msg = "Changed files:\n" .. table.concat(paths, "\n") .. "\n\n" .. user_msg
         end
     end
 
@@ -638,41 +640,36 @@ local function dispatch_request(buf, api_key, body, cache_key)
     local curl_timeout = math.max(5, math.floor(config.timeout_ms / 1000) - 5)
 
     local sys
-    local ok, err_or_sys = pcall(
-        vim.system,
-        {
-            "curl",
-            "-s",
-            "--max-time",
-            tostring(curl_timeout),
-            config.api_url,
-            "-H",
-            "content-type: application/json",
-            "-H",
-            "@" .. header_file,
-            "-H",
-            "anthropic-version: 2023-06-01",
-            "-d",
-            "@-",
-        },
-        { text = true, stdin = body, timeout = config.timeout_ms },
-        function(res)
-            unlink_safe(header_file)
-            vim.schedule(function()
-                local s = state[buf]
-                if not s or s.sys ~= sys then
-                    -- cancelled or superseded by a newer request
-                    return
-                end
-                s.sys = nil
-                s.header_file = nil
-                if not clear_placeholder(buf) then
-                    return
-                end
-                handle_response(buf, res, cache_key)
-            end)
-        end
-    )
+    local ok, err_or_sys = pcall(vim.system, {
+        "curl",
+        "-s",
+        "--max-time",
+        tostring(curl_timeout),
+        config.api_url,
+        "-H",
+        "content-type: application/json",
+        "-H",
+        "@" .. header_file,
+        "-H",
+        "anthropic-version: 2023-06-01",
+        "-d",
+        "@-",
+    }, { text = true, stdin = body, timeout = config.timeout_ms }, function(res)
+        unlink_safe(header_file)
+        vim.schedule(function()
+            local s = state[buf]
+            if not s or s.sys ~= sys then
+                -- cancelled or superseded by a newer request
+                return
+            end
+            s.sys = nil
+            s.header_file = nil
+            if not clear_placeholder(buf) then
+                return
+            end
+            handle_response(buf, res, cache_key)
+        end)
+    end)
 
     if not ok then
         unlink_safe(header_file)

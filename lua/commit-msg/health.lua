@@ -25,7 +25,9 @@ local function check_curl()
     -- value and the API call would fail.
     if maj < 7 or (maj == 7 and min < 55) then
         vim.health.error(
-            "curl " .. version .. " is too old; need >= 7.55 for `-H @file` (used to pass the API key without exposing it in argv)"
+            "curl "
+                .. version
+                .. " is too old; need >= 7.55 for `-H @file` (used to pass the API key without exposing it in argv)"
         )
         return
     end

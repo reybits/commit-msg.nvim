@@ -71,6 +71,7 @@ require("commit-msg").setup({
     max_diff_bytes = 200000,    -- truncate the diff before sending; 0 or nil disables.
     secret_scan = "warn",       -- "warn" | "abort" | false: pre-flight credential pattern check.
     include_paths = true,       -- prepend the list of changed paths to the user message.
+    context = { log = 15, file_log = 5, branch = true }, -- history sent after the diff; false disables.
 
     cache = true,               -- cache responses under stdpath('cache')/commit-msg.
     preview = false,            -- show the result in a floating window before insert.
@@ -85,6 +86,7 @@ require("commit-msg").setup({
 - `prompt_extra` is appended to the built-in `system_prompt`; use it to add project conventions (ticket prefix, scope rule) without rewriting the default prompt.
 - `should_generate` only gates the FileType autocmd. `:CommitMsgGen` always runs because it is an explicit request.
 - `secret_scan` checks the diff for common patterns: AWS keys, `sk-ant-` tokens, Google API keys, GitHub PATs, Slack tokens, and PEM private-key headers. `"abort"` stops the request, `"warn"` notifies and continues.
+- `context` sends recent history after the diff: the subjects of the last `log` commits, the full messages of the last `file_log` commits that changed the same files, and the current branch. It shows the model the project's scopes and conventions, and often why a change was made. A submodule bump is sent as the list of commits it brings in (`git diff --submodule=log`).
 - `cache` keys responses by `sha256(model + system + user_msg)`. The same diff produces a cache hit; `:CommitMsgGen!` forces a regeneration.
 
 ### Per-buffer opt-out
@@ -109,7 +111,7 @@ Verifies Neovim version, `curl`, `git`, the API key env var, and the cache direc
 
 ## How it works
 
-1. On `FileType gitcommit` (or when `:CommitMsgGen` runs), `git diff --staged` is invoked asynchronously in the buffer's repository.
+1. On `FileType gitcommit` (or when `:CommitMsgGen` runs), `git diff --staged --submodule=log` is invoked asynchronously in the buffer's repository, then the recent history set by `context` is collected.
 2. The diff is sent to the Anthropic Messages API with a system prompt that constrains the output to a Conventional Commits message.
 3. The response is post-processed (markdown fences stripped, whitespace trimmed) and either inserted at the top of the buffer or shown in a preview window.
 4. An animated braille spinner (`⠋ generating commit message...`) is shown as virtual text on the first line while the API call is in flight and removed afterwards. Since it is rendered through an extmark, it never touches the buffer text and survives whatever the cursor is doing.

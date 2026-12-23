@@ -94,6 +94,15 @@ All options are optional. Defaults shown below:
                     Prepend the list of changed paths to the user
                     message so the model picks a better scope.
 
+`context`           table|false (default: { log = 15, file_log = 5,
+                    branch = true })
+                    History sent after the diff: the subjects of the
+                    last `log` commits, the full messages of the last
+                    `file_log` commits that changed the same files, and
+                    the current branch. It shows the project's scopes
+                    and conventions, and often why a change was made.
+                    false sends none.
+
 `cache`             boolean (default: true)
                     Cache responses keyed by (model + system + user
                     message) under stdpath('cache')/commit-msg.

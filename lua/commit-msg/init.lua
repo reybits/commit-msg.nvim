@@ -8,12 +8,15 @@ local DEFAULT_SYSTEM_PROMPT = table.concat({
     "",
     "First work out the single purpose of the change: what problem it solves",
     "or what it makes possible, and what was wrong or missing before. The",
-    "diff shows how the code changed; the message must say why.",
+    "diff shows how the code changed; the message must say why. Recent",
+    "commits, when given, show the project's conventions and may explain",
+    "the change; still describe only the staged change.",
     "",
     'Format: Conventional Commits, "<type>(<scope>): <subject>".',
     "- type: feat, fix, docs, style, refactor, perf, test, build, ci, chore,",
     "  revert.",
-    '- scope: optional; use "*" when the change spans many areas.',
+    "- scope: optional; reuse a scope from the recent commits when one fits,",
+    '  use "*" when the change spans many areas.',
     "- subject: imperative, lowercase start, no trailing period, at most 72",
     "  characters. Name the purpose, not the edited files or functions.",
     "- body: optional, after a blank line. One or two short paragraphs of",
@@ -41,6 +44,7 @@ local DEFAULT_SYSTEM_PROMPT = table.concat({
 --- @field max_diff_bytes integer|nil   Truncate the diff before sending if it exceeds this many bytes. 0 or nil disables.
 --- @field secret_scan "warn"|"abort"|false|nil  Pre-flight scan for common credential patterns. "warn" notifies and sends, "abort" blocks the request, false skips the scan (default: "warn").
 --- @field include_paths boolean|nil   Prepend the list of changed paths to the user message so the model can pick a better scope (default: true).
+--- @field context table|false|nil     History sent after the diff: subjects of the last `log` commits, full messages of the last `file_log` commits that changed the same files, and the branch name if `branch`. false sends none (default: { log = 15, file_log = 5, branch = true }).
 --- @field cache boolean|nil           Cache responses keyed by (model + system + user message) under stdpath('cache'). :CommitMsgGen! bypasses lookup (default: true).
 --- @field preview boolean|nil         Show the generated message in a floating window with accept/regenerate/cancel instead of inserting immediately (default: false).
 
@@ -60,6 +64,7 @@ local defaults = {
     max_diff_bytes = 200000,
     secret_scan = "warn",
     include_paths = true,
+    context = { log = 15, file_log = 5, branch = true },
     cache = true,
     preview = false,
 }
@@ -139,7 +144,8 @@ end
 
 --- Extract the b-side file paths from a unified diff header sequence.
 --- Supports both unquoted (`diff --git a/foo b/foo`) and quoted
---- (`diff --git "a/foo bar" "b/foo bar"`) forms.
+--- (`diff --git "a/foo bar" "b/foo bar"`) forms, and the
+--- `Submodule <path> <range>:` lines of `--submodule=log`.
 local function extract_paths(diff)
     local paths, seen = {}, {}
     for line in (diff .. "\n"):gmatch("[^\n]+") do
@@ -148,6 +154,7 @@ local function extract_paths(diff)
             path = unescape_git_path(path)
         else
             path = line:match("^diff %-%-git a/%S+ b/(%S+)$")
+                or line:match("^Submodule (%S+) %x+%.%.%.?%x+")
         end
         if path and not seen[path] then
             seen[path] = true
@@ -571,7 +578,7 @@ local function preprocess_diff(diff)
 end
 
 --- Compose the final system and user messages, plus the cache key.
-local function build_messages(diff)
+local function build_messages(diff, context)
     local system = config.system_prompt or ""
     if type(config.prompt_extra) == "string" and config.prompt_extra ~= "" then
         system = system .. "\n\n" .. config.prompt_extra
@@ -583,6 +590,9 @@ local function build_messages(diff)
         if #paths > 0 then
             user_msg = "Changed files:\n" .. table.concat(paths, "\n") .. "\n\n" .. user_msg
         end
+    end
+    if context ~= "" then
+        user_msg = user_msg .. "\n\n" .. context
     end
 
     local cache_key = vim.fn.sha256(table.concat({
@@ -717,7 +727,7 @@ local function send_request(buf, api_key, diff, req_opts)
         return
     end
 
-    local system, user_msg, cache_key = build_messages(diff)
+    local system, user_msg, cache_key = build_messages(diff, req_opts.context or "")
 
     if config.cache and not req_opts.no_cache then
         local hit = cache_lookup(cache_key)
@@ -730,6 +740,67 @@ local function send_request(buf, api_key, diff, req_opts)
 
     local body = vim.json.encode(build_payload(system, user_msg))
     dispatch_request(buf, api_key, body, cache_key)
+end
+
+--- Run git commands in cwd at once and pass their trimmed outputs, in
+--- order, to on_done. A command that fails yields "".
+local function git_outputs(cwd, commands, on_done)
+    local outputs, pending = {}, #commands
+    if pending == 0 then
+        on_done(outputs)
+        return
+    end
+    local function finish(i, text)
+        outputs[i] = text
+        pending = pending - 1
+        if pending == 0 then
+            on_done(outputs)
+        end
+    end
+    for i, args in ipairs(commands) do
+        local cmd = cwd and { "git", "-C", cwd } or { "git" }
+        local ok = pcall(
+            vim.system,
+            vim.list_extend(cmd, args),
+            { text = true },
+            vim.schedule_wrap(function(res)
+                finish(i, res.code == 0 and vim.trim(res.stdout or "") or "")
+            end)
+        )
+        if not ok then
+            finish(i, "")
+        end
+    end
+end
+
+--- Recent history and the branch name show the project's conventions and
+--- often why a change was made, which the diff alone does not.
+local function collect_context(cwd, paths, on_done)
+    local ctx = type(config.context) == "table" and config.context or {}
+    local titles, commands = {}, {}
+    if (ctx.log or 0) > 0 then
+        table.insert(titles, "Recent commits, newest first:")
+        table.insert(commands, { "log", "-n", tostring(ctx.log), "--no-merges", "--format=%s" })
+    end
+    if (ctx.file_log or 0) > 0 and #paths > 0 then
+        table.insert(titles, "Latest commits that changed the same files:")
+        local args = { "log", "-n", tostring(ctx.file_log), "--no-merges" }
+        vim.list_extend(args, { "--format=commit %h%n%B", "--" })
+        table.insert(commands, vim.list_extend(args, paths))
+    end
+    if ctx.branch then
+        table.insert(titles, "Branch:")
+        table.insert(commands, { "branch", "--show-current" })
+    end
+    git_outputs(cwd, commands, function(outputs)
+        local sections = {}
+        for i, title in ipairs(titles) do
+            if outputs[i] ~= "" then
+                table.insert(sections, title .. "\n" .. outputs[i])
+            end
+        end
+        on_done(table.concat(sections, "\n\n"))
+    end)
 end
 
 --- @param buf integer|nil
@@ -773,7 +844,9 @@ function M.generate(buf, opts)
         table.insert(diff_cmd, "-C")
         table.insert(diff_cmd, cwd)
     end
-    vim.list_extend(diff_cmd, { "diff", "--staged" })
+    -- --submodule=log lists the commits a submodule bump brings in, where
+    -- the default diff shows only two hashes.
+    vim.list_extend(diff_cmd, { "diff", "--staged", "--submodule=log" })
 
     local ok, err = pcall(
         vim.system,
@@ -795,7 +868,16 @@ function M.generate(buf, opts)
             if diff == "" then
                 return
             end
-            send_request(buf, api_key, diff, { no_cache = opts.no_cache })
+            collect_context(cwd, extract_paths(diff), function(context)
+                if vim.api.nvim_buf_is_valid(buf) then
+                    send_request(
+                        buf,
+                        api_key,
+                        diff,
+                        { no_cache = opts.no_cache, context = context }
+                    )
+                end
+            end)
         end)
     )
     if not ok then

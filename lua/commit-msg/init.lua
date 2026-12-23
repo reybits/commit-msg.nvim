@@ -4,14 +4,27 @@
 local M = {}
 
 local DEFAULT_SYSTEM_PROMPT = table.concat({
-    "You generate a single Conventional Commits message from a git diff.",
-    "Header: '<type>(<optional scope>): <subject>' where type is one of",
-    "feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert.",
-    "Subject: imperative mood, lowercase start, no trailing period, max 50 chars.",
-    "If the change needs explanation, add a blank line then a body with '- ' bullets,",
-    "each stating a concrete change; otherwise output only the header.",
-    "Output ONLY the raw commit message: no markdown fences, no quotes, no commentary.",
-}, " ")
+    "You write a git commit message for the staged changes.",
+    "",
+    "First work out the single purpose of the change: what problem it solves",
+    "or what it makes possible, and what was wrong or missing before. The",
+    "diff shows how the code changed; the message must say why.",
+    "",
+    'Format: Conventional Commits, "<type>(<scope>): <subject>".',
+    "- type: feat, fix, docs, style, refactor, perf, test, build, ci, chore,",
+    "  revert.",
+    '- scope: optional; use "*" when the change spans many areas.',
+    "- subject: imperative, lowercase start, no trailing period, at most 72",
+    "  characters. Name the purpose, not the edited files or functions.",
+    "- body: optional, after a blank line. One or two short paragraphs of",
+    "  prose: the motivation and how it differs from the previous behavior.",
+    "  No list of edited files or lines. Leave the body out when the subject",
+    "  says everything.",
+    "- Plain text, not Markdown. Wrap every line at 72 characters.",
+    "",
+    "Do not invent a motivation the provided context does not support.",
+    "Output only the commit message.",
+}, "\n")
 
 --- @class CommitMsgOpts
 --- @field auto boolean|nil             Auto-generate on FileType gitcommit (default: true). Set false to use only :CommitMsgGen.

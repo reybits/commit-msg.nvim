@@ -57,8 +57,8 @@ require("commit-msg").setup({
     auto = true,                -- false disables the FileType autocmd; :CommitMsgGen still works.
     api_url = "https://api.anthropic.com/v1/messages",
     api_key_env = { "ANTHROPIC_API_KEY_COMMIT_MSG", "ANTHROPIC_API_KEY" },
-    model = "claude-haiku-4-5",
-    max_tokens = 512,
+    model = "claude-haiku-5-5",
+    max_tokens = 4096,
     timeout_ms = 35000,
 
     system_prompt = nil,        -- nil = built-in Conventional Commits prompt.

@@ -17,8 +17,8 @@ local DEFAULT_SYSTEM_PROMPT = table.concat({
 --- @field auto boolean|nil             Auto-generate on FileType gitcommit (default: true). Set false to use only :CommitMsgGen.
 --- @field api_url string|nil           Anthropic API endpoint (default: messages endpoint).
 --- @field api_key_env string[]|string|nil  Env var name(s) to look up the API key. First non-empty wins.
---- @field model string|nil             Model id (default: claude-haiku-4-5).
---- @field max_tokens integer|nil       Output cap (default: 512).
+--- @field model string|nil             Model id (default: claude-haiku-5-5).
+--- @field max_tokens integer|nil       Output cap (default: 4096).
 --- @field timeout_ms integer|nil       Hard cap on the curl call (default: 35000).
 --- @field system_prompt string|nil     System prompt override.
 --- @field prompt_extra string|nil      Appended to system_prompt with a blank line separator. Use for project conventions without rewriting the default prompt.
@@ -36,8 +36,8 @@ local defaults = {
     auto = true,
     api_url = "https://api.anthropic.com/v1/messages",
     api_key_env = { "ANTHROPIC_API_KEY_COMMIT_MSG", "ANTHROPIC_API_KEY" },
-    model = "claude-haiku-4-5",
-    max_tokens = 512,
+    model = "claude-haiku-5-5",
+    max_tokens = 4096,
     timeout_ms = 35000,
     system_prompt = DEFAULT_SYSTEM_PROMPT,
     prompt_extra = nil,

@@ -57,9 +57,9 @@ All options are optional. Defaults shown below:
                     Env var name(s) to look up the API key. First
                     non-empty wins.
 
-`model`             string (default: "claude-haiku-4-5")
+`model`             string (default: "claude-haiku-5-5")
 
-`max_tokens`        integer (default: 512)
+`max_tokens`        integer (default: 4096)
 
 `timeout_ms`        integer (default: 35000)
 

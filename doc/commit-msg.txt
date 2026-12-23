@@ -22,8 +22,10 @@ COMMANDS                                                 *commit-msg-commands*
 
                                                               *:CommitMsgGen*
 :CommitMsgGen[!]
-    Generate a commit message for the current gitcommit buffer, wiping
-    any existing draft above the git template comments. With a bang
+    Generate a commit message for the current gitcommit buffer. Text
+    typed above the git template comments is sent as a note on the
+    intent, in any language, and the generated message replaces it; a
+    draft the plugin inserted earlier is regenerated. With a bang
     (|:CommitMsgGen!|) the disk cache is bypassed and a fresh API call
     is made.
 

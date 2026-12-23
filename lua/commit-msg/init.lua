@@ -10,7 +10,9 @@ local DEFAULT_SYSTEM_PROMPT = table.concat({
     "or what it makes possible, and what was wrong or missing before. The",
     "diff shows how the code changed; the message must say why. Recent",
     "commits, when given, show the project's conventions and may explain",
-    "the change; still describe only the staged change.",
+    "the change; still describe only the staged change. An author's note,",
+    "when given, states the intent: build the message around it, in English",
+    "even if the note is in another language.",
     "",
     'Format: Conventional Commits, "<type>(<scope>): <subject>".',
     "- type: feat, fix, docs, style, refactor, perf, test, build, ci, chore,",
@@ -172,6 +174,8 @@ local config = vim.deepcopy(defaults)
 ---   header_file   : path to the chmod-600 tmp file holding x-api-key
 ---   spinner_timer : uv_timer animating the spinner overlay
 ---   preview       : { win, buf } of the open floating preview
+---   note          : author's note left in the buffer until the message replaces it
+---   last_text     : message inserted last, so a regenerate does not take it for a note
 local state = {}
 
 local function get_state(buf)
@@ -325,6 +329,26 @@ local function wipe_draft(buf)
     end
 end
 
+--- Text the author typed above the git template: the intent behind the
+--- change, often in their own language. Comment lines and the draft the
+--- plugin inserted last time do not count. Returns nil when there is none.
+local function read_note(buf)
+    local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+    local stop = (find_template_start(lines) or (#lines + 1)) - 1
+    local kept = {}
+    for i = 1, stop do
+        if not lines[i]:match("^#") then
+            table.insert(kept, lines[i])
+        end
+    end
+    local note = vim.trim(table.concat(kept, "\n"))
+    local s = state[buf]
+    if note == "" or (s and note == s.last_text) then
+        return nil
+    end
+    return note
+end
+
 local function stop_spinner_timer(buf)
     local s = state[buf]
     if not s or not s.spinner_timer then
@@ -451,6 +475,13 @@ local function insert_message(buf, text)
     if not vim.api.nvim_buf_is_valid(buf) then
         return
     end
+    local s = get_state(buf)
+    if s.note then
+        -- The note stayed in place during the request; the message replaces it.
+        wipe_draft(buf)
+        s.note = nil
+    end
+    s.last_text = vim.trim(text)
     local lines = vim.split(text, "\n", { plain = true })
     vim.api.nvim_buf_set_lines(buf, 0, 0, false, lines)
     local win = vim.fn.bufwinid(buf)
@@ -578,7 +609,7 @@ local function preprocess_diff(diff)
 end
 
 --- Compose the final system and user messages, plus the cache key.
-local function build_messages(diff, context)
+local function build_messages(diff, context, note)
     local system = config.system_prompt or ""
     if type(config.prompt_extra) == "string" and config.prompt_extra ~= "" then
         system = system .. "\n\n" .. config.prompt_extra
@@ -593,6 +624,9 @@ local function build_messages(diff, context)
     end
     if context ~= "" then
         user_msg = user_msg .. "\n\n" .. context
+    end
+    if note then
+        user_msg = user_msg .. "\n\nAuthor's note on the intent:\n" .. note
     end
 
     local cache_key = vim.fn.sha256(table.concat({
@@ -727,7 +761,7 @@ local function send_request(buf, api_key, diff, req_opts)
         return
     end
 
-    local system, user_msg, cache_key = build_messages(diff, req_opts.context or "")
+    local system, user_msg, cache_key = build_messages(diff, req_opts.context or "", req_opts.note)
 
     if config.cache and not req_opts.no_cache then
         local hit = cache_lookup(cache_key)
@@ -814,14 +848,21 @@ function M.generate(buf, opts)
         return
     end
 
+    local note
     if opts.force then
-        wipe_draft(buf)
+        note = read_note(buf)
+        -- A note stays until the message replaces it, so a failed or
+        -- cancelled request does not lose what the author typed.
+        if not note then
+            wipe_draft(buf)
+        end
     else
         local first = vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] or ""
         if first:find("%S") then
             return
         end
     end
+    get_state(buf).note = note
 
     local api_key = resolve_api_key()
     if not api_key then
@@ -874,7 +915,7 @@ function M.generate(buf, opts)
                         buf,
                         api_key,
                         diff,
-                        { no_cache = opts.no_cache, context = context }
+                        { no_cache = opts.no_cache, context = context, note = note }
                     )
                 end
             end)

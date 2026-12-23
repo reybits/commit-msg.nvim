@@ -44,7 +44,7 @@ The key is never placed on curl's command line. Before each request, it is writt
 
 ## Commands
 
-- `:CommitMsgGen` — regenerate the message for the current `gitcommit` buffer. Wipes any existing draft above the git template comments. Uses the cache.
+- `:CommitMsgGen` — regenerate the message for the current `gitcommit` buffer. Text you typed above the git template comments goes to the model as a note on the intent, in any language, and the generated message replaces it; a draft the plugin inserted earlier is simply regenerated. Uses the cache.
 - `:CommitMsgGen!` — same, but bypasses the cache to force a fresh API call.
 - `:CommitMsgCancel` — cancel an in-flight generation for the current buffer (kills curl, removes the spinner).
 
@@ -112,7 +112,7 @@ Verifies Neovim version, `curl`, `git`, the API key env var, and the cache direc
 ## How it works
 
 1. On `FileType gitcommit` (or when `:CommitMsgGen` runs), `git diff --staged --submodule=log` is invoked asynchronously in the buffer's repository, then the recent history set by `context` is collected.
-2. The diff is sent to the Anthropic Messages API with a system prompt that constrains the output to a Conventional Commits message.
+2. The diff, the history and the author's note, if any, are sent to the Anthropic Messages API with a system prompt that constrains the output to a Conventional Commits message.
 3. The response is post-processed (markdown fences stripped, whitespace trimmed) and either inserted at the top of the buffer or shown in a preview window.
 4. An animated braille spinner (`⠋ generating commit message...`) is shown as virtual text on the first line while the API call is in flight and removed afterwards. Since it is rendered through an extmark, it never touches the buffer text and survives whatever the cursor is doing.
 
